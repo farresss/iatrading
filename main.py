@@ -20,23 +20,45 @@ for c in columns:
 data_m1 = data_m1.dropna(subset = columns)
 data_m1 = data_m1.sort_values("datetime").set_index("datetime")
 
-data_m5 = data_m1.resample("5min").agg(
-  "first" : "open",
-  "max" : "open",
-  "min" : "low",
-  "last" : "close",
-  "sum" : "tick",
-  "mean" : "spread"
-).dropna()
+data_m5 = data_m1.resample("5min").agg({
+  "open" : "first",
+  "high" : "max",
+  "low" : "min",
+  "close" : "last",
+  "tick" : "sum",
+  "spread" : "mean"
+}).dropna()
 
-print(data_m1.dtypes)
+data_m15 = data_m1.resample("15min").agg({
+  "open" : "first",
+  "high" : "max",
+  "low" : "min",
+  "close" : "last",
+  "tick" : "sum",
+  "spread" : "mean"
+}).dropna()
 
-print(data_m1.index.min(), data_m1.index.max())
 
-print(data_m1.head())
+candle_1_m5  = (data_m5["close"] - data_m5["open"]) / data_m5["close"]
 
-#print(data_m1.columns)
+candle_3_m5 = (data_m5["close"] - data_m5["close"].shift(3)) / data_m5["close"]
 
-#print(data_m1.shape)
+candle_10_m5 = (data_m5["close"] - data_m5["close"].shift(10)) / data_m5["close"]
+
+movement = (data_m5["close"] - data_m5["close"].shift(1)) / data_m5["close"]
+
+volatility = movement.rolling(20).std()
+
+
+
+
+
+
+
+print(data_m5.head())
+
+print(data_m5.columns)
+
+print(data_m5.shape)
 
 
