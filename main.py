@@ -39,26 +39,42 @@ data_m15 = data_m1.resample("15min").agg({
 }).dropna()
 
 
-candle_1_m5  = (data_m5["close"] - data_m5["open"]) / data_m5["close"]
+data_m5["candle_1_m5"]  = (data_m5["close"] - data_m5["open"]) / data_m5["close"]
 
-candle_3_m5 = (data_m5["close"] - data_m5["close"].shift(3)) / data_m5["close"]
+data_m5["candle_3_m5"] = (data_m5["close"] - data_m5["close"].shift(3)) / data_m5["close"]
 
-candle_10_m5 = (data_m5["close"] - data_m5["close"].shift(10)) / data_m5["close"]
+data_m5["candle_10_m5"] = (data_m5["close"] - data_m5["close"].shift(10)) / data_m5["close"]
 
-movement = (data_m5["close"] - data_m5["close"].shift(1)) / data_m5["close"]
+data_m5["movement"] = (data_m5["close"] - data_m5["close"].shift(1)) / data_m5["close"]
 
-volatility = movement.rolling(20).std()
-
-
+data_m5["volatility"] = data_m5["movement"].rolling(20).std()
 
 
+data_m5["label_buy"] = (data_m5["close"] < data_m5["close"].shift(-12)).astype(int)
+  
+data_m5["label_sell"] = (data_m5["close"] > data_m5["close"].shift(-12)).astype(int)
+
+data_m5 = data_m5.dropna()
+
+X_buy = data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility"]]
+
+Y_buy = data_m5["label_buy"]
 
 
 
-print(data_m5.head())
 
-print(data_m5.columns)
+#print(data_m5.head())
 
-print(data_m5.shape)
+#print(data_m5.columns)
+
+#print(data_m5.shape)
+
+print(Y_buy.head())
+
+print(Y_buy.shape)
+
+#print(data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "label_buy"]].head())
+
+#print(data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "label_buy"]].tail())
 
 
