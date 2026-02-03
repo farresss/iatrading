@@ -40,17 +40,18 @@ data_m15 = data_m1.resample("15min").agg({
   "spread" : "mean"
 }).dropna()
 
-
+#Feature de bases
 data_m5["candle_1_m5"]  = (data_m5["close"] - data_m5["open"]) / data_m5["close"]
 
 data_m5["candle_3_m5"] = (data_m5["close"] - data_m5["close"].shift(3)) / data_m5["close"]
 
 data_m5["candle_10_m5"] = (data_m5["close"] - data_m5["close"].shift(10)) / data_m5["close"]
 
-data_m5["movement"] = (data_m5["close"] - data_m5["close"].shift(1)) / data_m5["close"]
+data_m5["movement"] = (data_m5["close"] - data_m5["close"].shift(1)) / data_m5["close"].shift(1)
 
-data_m5["volatility"] = data_m5["movement"].rolling(20).std()
+data_m5["volatility"] = data_m5["movement"].rolling(30).std()
 
+#Features hh/hl non utilisés peut etre plus tard
 max_high = data_m5["high"].rolling(window = 7, center = True).max()
 
 min_low = data_m5["low"].rolling(window = 7, center = True).min()
@@ -63,13 +64,60 @@ swing_high = data_m5["high"].where(pivot_high == True, np.nan)
 
 swing_low = data_m5["low"].where(pivot_low == True, np.nan)
 
+last_swing_high = data_m5["high"].where(data_m5["high"] < max_high, np.nan) 
+
+last_swing_low =  data_m5["low"].where(data_m5["low"] > min_low, np.nan)
+
+#Features Engulfing
+prev_candle = data_m5["close"].shift(1) < data_m5["open"].shift(1)
+
+current_candle = data_m5["close"] > data_m5["open"]
+
+body_low = np.minimum(data_m5["open"], data_m5["close"])
+
+body_high = np.maximum(data_m5["open"], data_m5["close"])
+
+prev_body_low = np.minimum(data_m5["open"].shift(1), data_m5["close"].shift(1))
+
+prev_body_high = np.maximum(data_m5["open"].shift(1), data_m5["close"].shift(1))
+
+deb_eg = np.maximum(body_low, prev_body_low)
+
+fin_eg = np.minimum(body_high, prev_body_high)
+
+intersection = (fin_eg - deb_eg).clip(lower = 0)
+
+prev_body = prev_body_high - prev_body_low
+
+e = 1e-8
+
+valid_prev_body = prev_body.where(prev_body > e, np.nan)
+
+eg_recover = (intersection / valid_prev_body).fillna(0).clip(0, 1)
+
+engulfing_buy = (prev_candle & current_candle & (eg_recover >= 0.75)).astype(int)
+
+data_m5["eg_recover"] = eg_recover
+
+data_m5["engulfing_buy"] = engulfing_buy
+
+data_m5["trend_15"] = data_m5["close"] / data_m5["close"].shift(15) - 1
+
+data_m5["trend_strength_15"] = data_m5["trend_15"] / (data_m5["volatility"] + e)
+
+data_m5["trend_up_15"] = (data_m5["trend_strength_15"] > 2).astype(int)
+
+#engulfing_buy = ((data_m5["close"] >data_m5["open"]) & data_m5["close"].shift(1).between(data_m5["open"], data_m5["close"])).astype(int)
+
+#Label
+
 data_m5["label_buy"] = (data_m5["close"] < data_m5["close"].shift(-12)).astype(int)
   
 data_m5["label_sell"] = (data_m5["close"] > data_m5["close"].shift(-12)).astype(int)
 
 data_m5 = data_m5.dropna()
 
-X_buy = data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility"]]
+X_buy = data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "eg_recover", "engulfing_buy"]]
 
 Y_buy = data_m5["label_buy"]
 
@@ -101,13 +149,12 @@ signal_buy = proba_buy_test >= 0.65
 
 #print(Y_buy.shape)
 
-#print(data_m5["high"][10:])
+#print(data_m5["high"])
 #print(max_high[10:])
-#print(pivot_high[10:])
+#print(pivot_high)
 
-print(swing_high)
-
-
+#print(len(swing_high))
+#print(len(pivot_high))
 #print(data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "label_buy"]].head())
 
 #print(data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "label_buy"]].tail())
@@ -116,6 +163,11 @@ print(swing_high)
 #print(proba_buy_test.min(), proba_buy_test.max())
 #print(proba_buy_test.mean())
 
+print(data_m5["eg_recover"].min(), data_m5["eg_recover"].max())
+print(data_m5["engulfing_buy"].mean())
+
+print(data_m5[["trend_15", "trend_strength_15"]].describe())
+print("trend_up_15 rate:", data_m5["trend_up_15"].mean())
 #print("moyenne y_train ", Y_train_buy.mean())
 #print("moyenne y_test ", Y_test_buy.mean())
 
@@ -123,3 +175,7 @@ print(swing_high)
 #print(model.coef_)
 
 #print(X_test_buy.describe())
+
+for seuil in [0.8, 1.0, 1.2, 1.5, 2.0]:
+    rate = (data_m5["trend_strength_15"] > seuil).mean()
+    print(seuil, round(rate, 3))
