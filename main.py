@@ -105,19 +105,49 @@ data_m5["trend_15"] = data_m5["close"] / data_m5["close"].shift(15) - 1
 
 data_m5["trend_strength_15"] = data_m5["trend_15"] / (data_m5["volatility"] + e)
 
-data_m5["trend_up_15"] = (data_m5["trend_strength_15"] > 2).astype(int)
+data_m5["trend_up_15"] = (data_m5["trend_strength_15"] > 1.5).astype(int)
 
-#engulfing_buy = ((data_m5["close"] >data_m5["open"]) & data_m5["close"].shift(1).between(data_m5["open"], data_m5["close"])).astype(int)
+eg_high = data_m5["high"]
+
+eg_low =  data_m5["low"]
+
+data_m5["eg_zone_low"]  = eg_low.where(data_m5["engulfing_buy"] == 1).ffill()
+
+data_m5["eg_zone_high"] = eg_high.where(data_m5["engulfing_buy"] == 1).ffill()
+
+data_m5["retest"] = ((data_m5["low"] <= data_m5["eg_zone_high"]) & (data_m5["high"] >= data_m5["eg_zone_low"])).astype(int)
+
+dist_retest = (data_m5["low"] - data_m5["eg_zone_high"]).clip(lower=0)
+
+data_m5["dist_retest_zone"] = dist_retest / data_m5["close"]
+
+last_eg = data_m5.index.to_series().where(data_m5["engulfing_buy"] == 1).ffill()
+
+data_m5["bars_since_eg"] = ((data_m5.index.to_series() - last_eg) / pd.Timedelta(minutes=5)).fillna(0)
+
+eg_width = (data_m5["eg_zone_low"] - data_m5["eg_zone_low"]).replace(0, np.nan)
+
+retest_depth = (data_m5["eg_zone_high"] - data_m5["low"]) / eg_width
+
+data_m5["retest_depth"] = retest_depth.fillna(0).clip(0, 1)
+
+data_m5["bars_since_eg_clip"] = data_m5["bars_since_eg"].clip(0, 20)
+
 
 #Label
 
-data_m5["label_buy"] = (data_m5["close"] < data_m5["close"].shift(-12)).astype(int)
-  
-data_m5["label_sell"] = (data_m5["close"] > data_m5["close"].shift(-12)).astype(int)
+#data_m5["label_buy"] = (data_m5["close"] < data_m5["close"].shift(-12)).astype(int)
+
+#data_m5["label_sell"] = (data_m5["close"] > data_m5["close"].shift(-12)).astype(int)
+
+sl_hit = data_m5["retest_depth"] > data_m5["eg_zone_low"]
+
+
 
 data_m5 = data_m5.dropna()
 
-X_buy = data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "eg_recover", "engulfing_buy"]]
+#X_buy = data_m5[["candle_1_m5", "candle_3_m5", "candle_10_m5", "volatility", "eg_recover", "engulfing_buy"]]
+X_buy = data_m5[["eg_recover", "trend_strength_15","volatility", "retest","retest_depth","bars_since_eg_clip","candle_3_m5"]]
 
 Y_buy = data_m5["label_buy"]
 
@@ -179,3 +209,14 @@ print("trend_up_15 rate:", data_m5["trend_up_15"].mean())
 for seuil in [0.8, 1.0, 1.2, 1.5, 2.0]:
     rate = (data_m5["trend_strength_15"] > seuil).mean()
     print(seuil, round(rate, 3))
+
+h = 12
+fwd_ret = data_m5["close"].shift(-h) / data_m5["close"] - 1
+
+print("ret mean trend=1:", fwd_ret[data_m5["trend_up_15"]==1].mean())
+print("ret mean trend=0:", fwd_ret[data_m5["trend_up_15"]==0].mean())
+print("hit rate trend=1:", (fwd_ret[data_m5["trend_up_15"]==1] > 0).mean())
+print("hit rate trend=0:", (fwd_ret[data_m5["trend_up_15"]==0] > 0).mean())
+
+print("retest rate:", data_m5["retest"].mean())
+print(data_m5[["dist_retest_zone", "bars_since_eg"]].describe())
